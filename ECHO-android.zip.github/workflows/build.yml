@@ -1,0 +1,49 @@
+name: Build ECHO APK
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find ECHO project
+        run: |
+          f=$(find . -path ./.git -prune -o -name settings.gradle -print | head -n1)
+          if [ -z "$f" ]; then
+            z=$(find . -path ./.git -prune -o -iname '*.zip' -print | head -n1)
+            if [ -z "$z" ]; then
+              echo "::error::Repo me na zip mili na project files. Zip upload karo."
+              find . -path ./.git -prune -o -type f -print | head -n 50
+              exit 1
+            fi
+            mkdir -p proj
+            unzip -o -q "$z" -d proj
+            f=$(find proj -name settings.gradle -print | head -n1)
+            if [ -z "$f" ]; then
+              echo "::error::zip ke andar settings.gradle nahi mila"
+              exit 1
+            fi
+          fi
+          echo "PROJ_DIR=$(dirname "$f")" >> "$GITHUB_ENV"
+          echo "Project folder: $(dirname "$f")"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build debug APK
+        run: gradle -p "$PROJ_DIR" assembleDebug --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ECHO-apk
+          path: '**/app/build/outputs/apk/debug/*.apk'
+          if-no-files-found: error
